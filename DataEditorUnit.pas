@@ -73,7 +73,7 @@ begin
   end;
 
   DataForm := TDataForm.Create(Sender as TButton, Concat('DataForm_', TableName));
-  DataForm.SetTableName(TableName);
+  DataForm.PrepareTable(TableName);
   DataForm.Show;
 end;
 
@@ -116,7 +116,7 @@ begin
     ParamsIn := TParamsExt.Create;
     ParamsOut := TParamsExt.Create;
     try
-      ParamsIn.Add(TableList, 'TableList');
+      ParamsIn.AddAsRef(Pointer(TableList), 'TableList');
       TDBAccess.DBAParamsFunc(TDBAccess.GetTableList, ParamsIn, ParamsOut);
 
       for TableName in TableList do

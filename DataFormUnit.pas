@@ -85,7 +85,7 @@ type
     { Public declarations }
     constructor Create(AOwner: TComponent; AName: String); reintroduce;
 
-    procedure SetTableName(const ATableName: String);
+    procedure PrepareTable(const ATableName: String);
     procedure RefreshContent(
       const ATableName: String;
       const AWhereSection: String = '');
@@ -215,7 +215,7 @@ begin
   ParamsOut := TParamsExt.Create;
   try
     ParamsIn.Add(ATableName, 'table_name');
-    ParamsIn.Add(FDBRowList, 'DBRowList');
+    ParamsIn.AddAsRef(FDBRowList, 'DBRowList');
     ParamsIn.Add(AWhereSection, 'where');
 
     TDBAccess.DBAParamsFunc(TDBAccess.SelectFromTable, ParamsIn, ParamsOut);
@@ -304,7 +304,7 @@ begin
   RefreshContent(Caption);
 end;
 
-procedure TDataForm.SetTableName(const ATableName: String);
+procedure TDataForm.PrepareTable(const ATableName: String);
 
   procedure _AddCol(const ADataStringGrid: TStringGrid; const AHeader: String);
   var
@@ -781,6 +781,8 @@ begin
     Exit;
 
   IdFieldText := CollectPrimaryKeys;
+  if IdFieldText.IsEmpty then
+    raise Exception.Create('List of primary keys is empty');
 
   FieldList := TStringList.Create;
   try

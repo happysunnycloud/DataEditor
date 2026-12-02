@@ -13,9 +13,14 @@ const
   FIELD_TYPE_INTEGER = 'integer';
   PRIMARY_KEY = 'primary key';
   FOREIGN_KEY = 'foreign key';
+  REFERENCE_TO = 'references';
+  AUTOINCREMENT_STR = 'autoincrement';
+  NOT_NULL_STR = 'not null';
+  UNIQUE_STR = 'unique';
+  DEFAULT_STR = 'default';
 
   ExcludingDDLString: array[0..3] of string =
-    ('create', PRIMARY_KEY, FOREIGN_KEY, 'references');
+    ('create', PRIMARY_KEY, FOREIGN_KEY, REFERENCE_TO);
   ExcludingChars: array[0..2] of Char = (',', '(', ')');
 
 type
@@ -205,8 +210,8 @@ begin
   Splitted := AFieldString.Split([' ']);
 
   if Length(Splitted) < 2 then
-    raise Exception.
-      CreateFmt('TDBField.CreateDBField -> Incorrect input string: "%s"',
+    raise Exception.CreateFmt(
+      'TDBField.CreateDBField -> Incorrect input string: "%s"',
         [AFieldString]);
 
   SplittedStrings := TStringList.Create;
@@ -230,11 +235,11 @@ begin
         FieldType);
 
     Result.IsPrimaryKey := AFieldString.Contains(PRIMARY_KEY);
-    Result.IsAutoIncrement := AFieldString.Contains('autoincrement');
-    Result.IsNotNull := AFieldString.Contains('not null');
-    Result.IsUnique := AFieldString.Contains('unique');
+    Result.IsAutoIncrement := AFieldString.Contains(AUTOINCREMENT_STR);
+    Result.IsNotNull := AFieldString.Contains(NOT_NULL_STR);
+    Result.IsUnique := AFieldString.Contains(UNIQUE_STR);
 
-    if AFieldString.Contains('default') then
+    if AFieldString.Contains(DEFAULT_STR) then
       Result.Default := _ParseDefault(ParsingString);
   finally
     FreeAndNil(SplittedStrings);
@@ -340,30 +345,30 @@ type
     Add(Result);
   end;
 
-  procedure _ParsePrimaryKeys(
-    const ADDLString: String);
-  var
-    DDLString: String;
-    SplittedArray: TArray<String>;
-    FieldName: String;
-    i: Integer;
-    ClearString: String;
-    //PositionFrom: Integer;
-    //PositionTo: Integer;
-  begin
-    DDLString := Trim(ADDLString);
-    ClearString := TStringTools.ExtractFromBrackets(DDLString);
-    SplittedArray := ClearString.Split([',']);
-
-    i := 0;
-    while i < Length(SplittedArray) do
-    begin
-      FieldName := Trim(SplittedArray[i]);
-      Self.Field[FieldName].IsPrimaryKey := true;
-
-      Inc(i);
-    end;
-  end;
+//  procedure _ParsePrimaryKeys(
+//    const ADDLString: String);
+//  var
+//    DDLString: String;
+//    SplittedArray: TArray<String>;
+//    FieldName: String;
+//    i: Integer;
+//    ClearString: String;
+//    //PositionFrom: Integer;
+//    //PositionTo: Integer;
+//  begin
+//    DDLString := Trim(ADDLString);
+//    ClearString := TStringTools.ExtractFromBrackets(DDLString);
+//    SplittedArray := ClearString.Split([',']);
+//
+//    i := 0;
+//    while i < Length(SplittedArray) do
+//    begin
+//      FieldName := Trim(SplittedArray[i]);
+//      Self.Field[FieldName].IsPrimaryKey := true;
+//
+//      Inc(i);
+//    end;
+//  end;
 
   procedure _ParseReference(
     const AReferenceString: String;
@@ -374,8 +379,8 @@ type
     FieldReference: String;
   begin
     SplittedArray := AReferenceString.Split([' ']);
-    ATableReference := Trim(SplittedArray[1]);
-    FieldReference := Trim(SplittedArray[2]);
+    ATableReference := Trim(SplittedArray[0]);
+    FieldReference := Trim(SplittedArray[1]);
     FieldReference := TDBField.ClearString(FieldReference);
     AFieldReference := FieldReference;
   end;
@@ -383,24 +388,24 @@ type
   procedure _ParseForeignKey(const ADDLString: String);
   var
     Position: Integer;
-    DDLString: String;
-    FieldName: String;
+    //DDLString: String;
+    //FieldName: String;
     ForeignKeyField: TDBField;
-    Reference: String;
+    ReferenceTo: String;
     TableReference: String;
     FieldReference: String;
+
+    ForeignKeyFieldName: String;
   begin
-    Position := Pos('(', ADDLString);
-    DDLString := Copy(ADDLString, Position + 1, Length(ADDLString));
+    Position := Pos(' ', ADDLString);
+    ForeignKeyFieldName := Trim(Copy(ADDLString, 1, Position));
 
-    Position := Pos(')', DDLString);
-    FieldName := Trim(Copy(DDLString, 1, Position - 1));
-
-    ForeignKeyField := Field[FieldName];
+    ForeignKeyField := Field[ForeignKeyFieldName];
     ForeignKeyField.IsForeignKey := true;
 
-    Reference := Trim(Copy(DDLString, Position + 1, Length(DDLString)));
-    _ParseReference(Reference, TableReference, FieldReference);
+    Position := Pos(REFERENCE_TO, ADDLString);
+    ReferenceTo := Trim(Copy(ADDLString, Position + REFERENCE_TO.Length, Length(ADDLString)));
+    _ParseReference(ReferenceTo, TableReference, FieldReference);
 
     ForeignKeyField.TableReference := TableReference;
     ForeignKeyField.FieldReference := FieldReference;
@@ -461,6 +466,8 @@ var
   TrimedString: String;
   i: Integer;
   TableName: String;
+  DBField: TDBField;
+  PrimaryKeyFound: Boolean;
 begin
   DDLString := ADDLString;
   DDLString := _ClearSpace(DDLString);
@@ -492,25 +499,41 @@ begin
     Inc(i);
   end;
 
+//  i := 0;
+//  while i < Length(SplittedArray) do
+//  begin
+//    ParsingString := String.LowerCase(SplittedArray[i]);
+//    if ParsingString.StartsWith(PRIMARY_KEY) then
+//      _ParsePrimaryKeys(ParsingString);
+//
+//    Inc(i);
+//  end;
+
   i := 0;
   while i < Length(SplittedArray) do
   begin
     ParsingString := String.LowerCase(SplittedArray[i]);
-    if ParsingString.StartsWith(PRIMARY_KEY) then
-      _ParsePrimaryKeys(ParsingString);
-
-    Inc(i);
-  end;
-
-  i := 0;
-  while i < Length(SplittedArray) do
-  begin
-    ParsingString := String.LowerCase(SplittedArray[i]);
-    if ParsingString.Contains(FOREIGN_KEY) then
+    if ParsingString.Contains(REFERENCE_TO) then
       _ParseForeignKey(ParsingString);
 
     Inc(i);
   end;
+
+  PrimaryKeyFound := false;
+  for DBField in Self do
+  begin
+    if DBField.IsPrimaryKey then
+    begin
+      PrimaryKeyFound := true;
+
+      Break;
+    end;
+  end;
+
+  if not PrimaryKeyFound then
+    raise Exception.CreateFmt(
+      'The table "%s" lacks a primary key. It is not possible to save records',
+      [TableName]);
 end;
 
 function TDBRow.GetField(const AName: String): TDBField;
