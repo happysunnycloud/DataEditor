@@ -24,7 +24,8 @@ uses
   TextExtractorUnit in '..\DevelopmentsCollection\FilePacker\TextExtractorUnit.pas',
   DBExceptionContainerUnit in '..\DevelopmentsCollection\SQL\DBExceptionContainerUnit.pas',
   BinFileTypes in '..\DevelopmentsCollection\Types\BinFileTypes.pas',
-  StreamHandler in '..\DevelopmentsCollection\Stream\StreamHandler.pas';
+  StreamHandler in '..\DevelopmentsCollection\Stream\StreamHandler.pas',
+  OrderByButtonUnit in 'OrderByButtonUnit.pas';
 
 {$R *.res}
 

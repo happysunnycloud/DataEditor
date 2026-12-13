@@ -43,6 +43,14 @@ type
     AcceptSpeedButtonImage: TImage;
     CancelSpeedButtonImage: TImage;
     AcceptLayout: TLayout;
+    OrderByMemo: TMemo;
+    DDLLabel: TLabel;
+    OrderByLabel: TLabel;
+    OrderBySpeedButton: TSpeedButton;
+    OrderByButtonLayout: TLayout;
+    OrderBySpeedButtonImage: TImage;
+    ClearOrderBySpeedButton: TSpeedButton;
+    ClearOrderBySpeedImage: TImage;
     procedure DataStringGridCellClick(const Column: TColumn;
       const Row: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -55,12 +63,15 @@ type
     procedure DeleteSpeedButtonClick(Sender: TObject);
     procedure AcceptSpeedButtonClick(Sender: TObject);
     procedure CancelSpeedButtonClick(Sender: TObject);
+    procedure OrderBySpeedButtonClick(Sender: TObject);
+    procedure ClearOrderBySpeedButtonClick(Sender: TObject);
   private
     { Private declarations }
     FDBFieldControlRegistry: TDBFieldControlRegistry;
     FDBRowList: TDBRowList;
     FCurrentRowIndex: Integer;
     FAcceptedProc: TAcceptedProcRef;
+    FWhereSection: String;
 
     procedure ClearContent;
     function InsertIntoTable(
@@ -82,13 +93,13 @@ type
 
     function DecDataStringGridRowIndex: Integer;
   public
-    { Public declarations }
     constructor Create(AOwner: TComponent; AName: String); reintroduce;
 
     procedure PrepareTable(const ATableName: String);
     procedure RefreshContent(
       const ATableName: String;
-      const AWhereSection: String = '');
+      const AWhereSection: String = '';
+      const AOrderBy: String = '');
     procedure FillDBFieldControls(const ARowIndex: Integer);
     procedure DoInsert;
     property DBRowList: TDBRowList read FDBRowList write FDBRowList;
@@ -110,13 +121,14 @@ uses
   , DebugUnit
   ;
 
-
 function FindDataForm(const ATableName: String): TDataForm;
 var
   DataForm: TDataForm;
   Form: TCommonCustomForm;
   i: Integer;
 begin
+  Result := nil;
+
   i := Screen.FormCount;
   while i > 0 do
   begin
@@ -132,7 +144,7 @@ begin
       Exit(DataForm);
   end;
 
-  raise Exception.CreateFmt('DataForm "%s" not found', [ATableName]);
+//  raise Exception.CreateFmt('DataForm "%s" not found', [ATableName]);
 end;
 
 { TDataForm }
@@ -145,38 +157,19 @@ begin
 end;
 
 procedure TDataForm.ClearContent;
-//var
-//  i: Integer;
-//  Control: TControl;
 begin
   ClearScrollBoxContent(DBFieldsScrollBox);
-//  DBFieldsScrollBox.BeginUpdate;
-//  DBFieldsScrollBox.ShowScrollBars := false;
-//  try
-//    i := DBFieldsScrollBox.Content.ControlsCount;
-//    while i > 0 do
-//    begin
-//      Dec(i);
-//
-//      Control := DBFieldsScrollBox.Content.Controls[i];
-//
-//      if Control is TMemo then
-//        TMemo(Control).ShowScrollBars := false;
-//
-//      FreeAndNil(Control);
-//    end;
-//
-//    DBFieldsScrollBox.Content.Controls.Clear;
-//  finally
-//    DBFieldsScrollBox.EndUpdate;
-//    DBFieldsScrollBox.RecalcSize;
-//    DBFieldsScrollBox.ShowScrollBars := true;
-//  end;
+end;
+
+procedure TDataForm.ClearOrderBySpeedButtonClick(Sender: TObject);
+begin
+  OrderByMemo.Text := '';
 end;
 
 procedure TDataForm.RefreshContent(
   const ATableName: String;
-  const AWhereSection: String = '');
+  const AWhereSection: String = '';
+  const AOrderBy: String = '');
 
   function _GetColByHeader(
     const ADataStringGrid: TStringGrid; const AFiledName: String): Integer;
@@ -201,7 +194,19 @@ var
   DBRow: TDBRow;
   DBField: TDBField;
   Col, Row: Integer;
+//  WhereSection: String;
+  OrderBySection: String;
 begin
+  FWhereSection := AWhereSection;
+
+  FWhereSection := '';
+  if not AWhereSection.IsEmpty then
+    FWhereSection := 'where ' + AWhereSection;
+
+  OrderBySection := '';
+  if not AOrderBy.IsEmpty then
+    OrderBySection := 'order by ' + AOrderBy;
+
   DBRowList.Clear;
 
   DataStringGrid.BeginUpdate;
@@ -216,7 +221,8 @@ begin
   try
     ParamsIn.Add(ATableName, 'table_name');
     ParamsIn.AddAsRef(FDBRowList, 'DBRowList');
-    ParamsIn.Add(AWhereSection, 'where');
+    ParamsIn.Add(FWhereSection, 'where');
+    ParamsIn.Add(OrderBySection, 'order_by');
 
     TDBAccess.DBAParamsFunc(TDBAccess.SelectFromTable, ParamsIn, ParamsOut);
   finally
@@ -301,7 +307,15 @@ end;
 
 procedure TDataForm.RefreshSpeedButtonClick(Sender: TObject);
 begin
-  RefreshContent(Caption);
+  RefreshContent(Caption, '');
+end;
+
+procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
+var
+  OrderBySection: String;
+begin
+  OrderBySection := Trim(OrderByMemo.Text);
+  RefreshContent(Caption, '', OrderBySection);
 end;
 
 procedure TDataForm.PrepareTable(const ATableName: String);
@@ -353,7 +367,8 @@ begin
     begin
       DBFieldControl := TDBFieldControl.Create(
         FDBFieldControlRegistry,
-        DBFieldsScrollBox, DBField);
+        DBFieldsScrollBox, DBField,
+        OrderByMemo);
       DBFieldControl.Align := TAlignLayout.Bottom;
 
       _AddCol(DataStringGrid, DBField.FieldName);
@@ -830,7 +845,7 @@ begin
     FreeAndNil(FieldList);
   end;
 
-  RefreshContent(Caption);
+  RefreshContent(Caption, FWhereSection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -849,6 +864,7 @@ var
   ForeignKeyTableObjList: TForeignKeyTableObjList;
   ForeignKeyTableObj: TForeignKeyTableObj;
   ForeignKey: TForeignKey;
+  DataForm: TDataForm;
 begin
   FCurrentRowIndex := Row;
 
@@ -864,7 +880,8 @@ begin
 
     for ForeignKeyTableObj in ForeignKeyTableObjList do
     begin
-      WhereSection := 'where ';
+      //WhereSection := 'where ';
+      WhereSection := '';
       for ForeignKey in ForeignKeyTableObj.ForeignKeyObjList do
       begin
         ForeignKeyDBField := DBRow.Field[ForeignKey.FieldReference];
@@ -880,7 +897,9 @@ begin
       WhereSection := Copy(WhereSection, 1, Length(WhereSection) - Length('and'));
 
       TableName := ForeignKeyTableObj.TableName;
-      FindDataForm(TableName).RefreshContent(TableName, WhereSection);
+      DataForm := FindDataForm(TableName);
+      if Assigned(DataForm) then
+        DataForm.RefreshContent(TableName, WhereSection);
     end;
   finally
     FreeAndNil(ForeignKeyTableObjList);
@@ -910,7 +929,8 @@ begin
 
     for ForeignKeyTableObj in ForeignKeyTableObjList do
     begin
-      WhereSection := 'where ';
+      //WhereSection := 'where ';
+      WhereSection := '';
 
       for ForeignKey in ForeignKeyTableObj.ForeignKeyObjList do
       begin
@@ -927,7 +947,9 @@ begin
       WhereSection := Copy(WhereSection, 1, Length(WhereSection) - Length('and'));
 
       TableName := ForeignKeyTableObj.TableName;
-      FindDataForm(TableName).RefreshContent(TableName, WhereSection);
+      DataForm := FindDataForm(TableName);
+      if Assigned(DataForm) then
+        DataForm.RefreshContent(TableName, WhereSection);
     end;
   finally
     FreeAndNil(ForeignKeyTableObjList);
@@ -949,11 +971,17 @@ begin
   FAcceptedProc := nil;
 
   Name := AName;
+
+  FWhereSection := '';
 end;
 
 procedure TDataForm.FormCreate(Sender: TObject);
+var
+  OrderBySection: String;
 begin
-  TLayoutHelper.LoadFormLayout(Self);
+  TLayoutHelper.LoadFormLayout(Self, OrderBySection);
+
+  OrderByMemo.Text := OrderBySection;
 
   FDBRowList := TDBRowList.Create;
   FDBFieldControlRegistry := TDBFieldControlRegistry.Create;
@@ -963,7 +991,7 @@ end;
 
 procedure TDataForm.FormDestroy(Sender: TObject);
 begin
-  TLayoutHelper.SaveFormLayout(Self);
+  TLayoutHelper.SaveFormLayout(Self, Trim(OrderByMemo.Text));
 
   FreeAndNil(FDBRowList);
   FreeAndNil(FDBFieldControlRegistry);

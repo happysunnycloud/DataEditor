@@ -25,8 +25,8 @@ type
     class function FindChildByName(AParent: TFmxObject; const AName: string): TFmxObject;
   public
 //    class procedure InitAuto;
-    class procedure SaveFormLayout(AForm: TForm);
-    class procedure LoadFormLayout(AForm: TForm);
+    class procedure SaveFormLayout(AForm: TForm; const AOrderBySection: String);
+    class procedure LoadFormLayout(AForm: TForm; out AOrderBySection: String);
     class procedure DeleteFormLayout(const AFormName: string);
     class function GetFormsList: TArray<string>;
 //    class procedure SaveAllForms;
@@ -158,7 +158,9 @@ begin
   end;
 end;
 
-class procedure TLayoutHelper.SaveFormLayout(AForm: TForm);
+class procedure TLayoutHelper.SaveFormLayout(
+  AForm: TForm;
+  const AOrderBySection: String);
 var
   XmlDoc: IXMLDocument;
   RootNode, FormNode, ControlsNode: IXMLNode;
@@ -210,10 +212,14 @@ begin
   ControlsNode := FormNode.AddChild('Controls');
   SaveControlState(AForm, ControlsNode);
 
+  FormNode.Attributes['OrderBySQLSection'] := AOrderBySection;
+
   XmlDoc.SaveToFile(FileName);
 end;
 
-class procedure TLayoutHelper.LoadFormLayout(AForm: TForm);
+class procedure TLayoutHelper.LoadFormLayout(
+  AForm: TForm;
+  out AOrderBySection: String);
 var
   XmlDoc: IXMLDocument;
   RootNode, FormNode, ControlsNode: IXMLNode;
@@ -243,6 +249,9 @@ begin
       ControlsNode := FormNode.ChildNodes.FindNode('Controls');
       if ControlsNode <> nil then
         LoadControlState(AForm, ControlsNode);
+
+      AOrderBySection := FormNode.Attributes['OrderBySQLSection'];
+
       Exit;
     end;
   end;

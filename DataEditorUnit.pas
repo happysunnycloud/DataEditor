@@ -29,9 +29,6 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure OpedSpeedButtonClick(Sender: TObject);
   private
-    { Private declarations }
-    DataForm: TDataForm;
-
     function FindDataForm(const ATableName: String): TDataForm;
     procedure TableNameButtonClick(Sender: TObject);
     procedure GetTableList;
@@ -63,11 +60,15 @@ end;
 procedure TMainForm.TableNameButtonClick(Sender: TObject);
 var
   TableName: String;
+  DataForm: TDataForm;
 begin
   TableName := TButton(Sender).Text;
-  if Assigned(FindDataForm(TableName)) then
+  DataForm := FindDataForm(TableName);
+  if Assigned(DataForm) then
   begin
-    ShowMessage(Format('A DataForm named "%s" was found.', [TableName]));
+    DataForm.Activate;
+
+//    ShowMessage(Format('A DataForm named "%s" was found.', [TableName]));
 
     Exit;
   end;
@@ -127,7 +128,7 @@ begin
         TableNameButton.Text := TableName;
         TableNameButton.Height := 30;
         TableNameButton.OnClick := TableNameButtonClick;
-        TableNameButton.OnClick(TableNameButton);
+//        TableNameButton.OnClick(TableNameButton);
       end;
     finally
       FreeAndNil(ParamsOut);
@@ -197,6 +198,9 @@ begin
   TConfig.Init(Self, Concat(CONFIG_FILE_DIR, '\', 'Config.xml'));
   TConfig.LoadConfig;
 
+  if TConfig.DBPath.IsEmpty then
+    Exit;
+
   ReloadDB(TConfig.DBPath);
 end;
 
@@ -204,7 +208,7 @@ procedure TMainForm.FormDestroy(Sender: TObject);
 begin
   TDBAccess.UnInit;
 
-  TLayoutHelper.SaveFormLayout(Self);
+  TLayoutHelper.SaveFormLayout(Self, '');
 
   TConfig.SaveConfig;
 end;

@@ -113,7 +113,6 @@ class function TDBAccess.SelectFromTable(
     for DBField in ADBRow do
       Result := Concat(Result, DBField.FieldName, ', ', #10);
 
-
     Result := Result.Remove(Result.Length - 3);
   end;
 
@@ -132,6 +131,7 @@ var
   DBFieldTmp: TDBField;
   FiledList: String;
   WhereSection: String;
+  OrderBySection: String;
 begin
   try
     SQLTemplateIdent := 'select_from_table';
@@ -149,7 +149,8 @@ begin
 
       FiledList := _GenFieldList(DBRowList.DDLRowPattern);
       TableName := AInParams.AsStringByIdent['table_name'];
-      WhereSection := AInParams.IfAsStringByIdent('where', '');
+      WhereSection := AInParams.AsStringByIdent['where'];
+      OrderBySection := AInParams.AsStringByIdent['order_by'];
 
       DBTools.CreateQuery;
       DBTools.Query.ClearQuery;
@@ -157,6 +158,7 @@ begin
       DBTools.Query.AddParameterAsString(':table_name', TableName, false);
       DBTools.Query.AddParameterAsString(':field_list', FiledList, false);
       DBTools.Query.AddParameterAsString(':where', WhereSection, false);
+      DBTools.Query.AddParameterAsString(':order_by', OrderBySection, false);
 
       QueryResult := DBTools.OpenQuery;
       while not QueryResult.Eof do
