@@ -18,9 +18,10 @@ const
   NOT_NULL_STR = 'not null';
   UNIQUE_STR = 'unique';
   DEFAULT_STR = 'default';
+  CREATE_STR = 'create';
 
   ExcludingDDLString: array[0..3] of string =
-    ('create', PRIMARY_KEY, FOREIGN_KEY, REFERENCE_TO);
+    (CREATE_STR, PRIMARY_KEY, FOREIGN_KEY, REFERENCE_TO);
   ExcludingChars: array[0..2] of Char = (',', '(', ')');
 
 type
@@ -345,31 +346,6 @@ type
     Add(Result);
   end;
 
-//  procedure _ParsePrimaryKeys(
-//    const ADDLString: String);
-//  var
-//    DDLString: String;
-//    SplittedArray: TArray<String>;
-//    FieldName: String;
-//    i: Integer;
-//    ClearString: String;
-//    //PositionFrom: Integer;
-//    //PositionTo: Integer;
-//  begin
-//    DDLString := Trim(ADDLString);
-//    ClearString := TStringTools.ExtractFromBrackets(DDLString);
-//    SplittedArray := ClearString.Split([',']);
-//
-//    i := 0;
-//    while i < Length(SplittedArray) do
-//    begin
-//      FieldName := Trim(SplittedArray[i]);
-//      Self.Field[FieldName].IsPrimaryKey := true;
-//
-//      Inc(i);
-//    end;
-//  end;
-
   procedure _ParseReference(
     const AReferenceString: String;
     var ATableReference: String;
@@ -414,6 +390,26 @@ type
       ForeignKeyField.HasUpdateCascade := true;
     if ADDLString.Contains('on delete cascade') then
       ForeignKeyField.HasDeleteCascade := true;
+  end;
+
+  procedure _ParseUnique(const ADDLString: String);
+  var
+    DDLString: String;
+    SplittedArray: TArray<string>;
+    DBField: TDBField;
+    FieldName: String;
+  begin
+    DDLString := TStringTools.ExtractFromBrackets(ADDLString);
+    SplittedArray := DDLString.Split([',']);
+
+    for FieldName in SplittedArray do
+    begin
+      for DBField in Self do
+      begin
+        if DBField.FieldName = Trim(FieldName) then
+          DBField.IsUnique := true;
+      end;
+    end;
   end;
 
   function _AddCommaIfAbsent(
@@ -488,7 +484,16 @@ begin
     ParsingString := String.LowerCase(DDLString);
 
     if ContainsExcludingDDLString(ParsingString) then
+    begin
       Break;
+    end
+    else
+    if ParsingString.StartsWith(UNIQUE_STR) then
+    begin
+      _ParseUnique(ParsingString);
+
+      Break;
+    end;
 
     TrimedString := Trim(ParsingString);
     if TrimedString.Length > 0 then
@@ -498,16 +503,6 @@ begin
 
     Inc(i);
   end;
-
-//  i := 0;
-//  while i < Length(SplittedArray) do
-//  begin
-//    ParsingString := String.LowerCase(SplittedArray[i]);
-//    if ParsingString.StartsWith(PRIMARY_KEY) then
-//      _ParsePrimaryKeys(ParsingString);
-//
-//    Inc(i);
-//  end;
 
   i := 0;
   while i < Length(SplittedArray) do

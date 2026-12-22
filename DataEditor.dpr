@@ -25,7 +25,8 @@ uses
   DBExceptionContainerUnit in '..\DevelopmentsCollection\SQL\DBExceptionContainerUnit.pas',
   BinFileTypes in '..\DevelopmentsCollection\Types\BinFileTypes.pas',
   StreamHandler in '..\DevelopmentsCollection\Stream\StreamHandler.pas',
-  OrderByButtonUnit in 'OrderByButtonUnit.pas';
+  OrderByButtonUnit in 'OrderByButtonUnit.pas',
+  ConstantsUnit in 'ConstantsUnit.pas';
 
 {$R *.res}
 

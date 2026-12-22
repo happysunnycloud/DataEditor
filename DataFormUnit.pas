@@ -66,12 +66,14 @@ type
     procedure OrderBySpeedButtonClick(Sender: TObject);
     procedure ClearOrderBySpeedButtonClick(Sender: TObject);
   private
-    { Private declarations }
     FDBFieldControlRegistry: TDBFieldControlRegistry;
     FDBRowList: TDBRowList;
     FCurrentRowIndex: Integer;
     FAcceptedProc: TAcceptedProcRef;
     FWhereSection: String;
+    FOrderBySection: String;
+    // Технический столбец - выполняет роль кнопки сохранения
+    FSaveCurrentRowCol: TColumn;
 
     procedure ClearContent;
     function InsertIntoTable(
@@ -92,6 +94,15 @@ type
     function CheckFields: Boolean;
 
     function DecDataStringGridRowIndex: Integer;
+
+    procedure UpdateCurrentRow(
+      const AStringGrid: TStringGrid;
+      const ACurrentRow: Integer);
+
+    procedure DoDrawSaveCellBackground(
+      Sender: TObject; const Canvas: TCanvas; const Column: TColumn;
+      const Bounds: TRectF;
+      const Row: Integer; const Value: TValue; const State: TGridDrawStates);
   public
     constructor Create(AOwner: TComponent; AName: String); reintroduce;
 
@@ -118,6 +129,7 @@ uses
   , FMX.DialogUnit
   , FMX.FormLayoutXMLUnit
   , CommonUnit
+  , ConstantsUnit
   , DebugUnit
   ;
 
@@ -194,8 +206,8 @@ var
   DBRow: TDBRow;
   DBField: TDBField;
   Col, Row: Integer;
-//  WhereSection: String;
   OrderBySection: String;
+  FieldValue: String;
 begin
   FWhereSection := AWhereSection;
 
@@ -203,7 +215,7 @@ begin
   if not AWhereSection.IsEmpty then
     FWhereSection := 'where ' + AWhereSection;
 
-  OrderBySection := '';
+  FOrderBySection := AOrderBy;
   if not AOrderBy.IsEmpty then
     OrderBySection := 'order by ' + AOrderBy;
 
@@ -236,11 +248,12 @@ begin
   begin
     DataStringGrid.RowCount := DataStringGrid.RowCount + 1;
     Row := DataStringGrid.RowCount - 1;
+    DataStringGrid.Cells[FSaveCurrentRowCol.Index, Row] := 'Save this row';
     for DBField in DBRow do
     begin
       Col := _GetColByHeader(DataStringGrid, DBField.FieldName);
-
-      DataStringGrid.Cells[Col, Row] := DBField.FieldValue;
+      FieldValue := DBField.FieldValue;
+      DataStringGrid.Cells[Col, Row] := FieldValue;
     end;
   end;
 end;
@@ -307,7 +320,7 @@ end;
 
 procedure TDataForm.RefreshSpeedButtonClick(Sender: TObject);
 begin
-  RefreshContent(Caption, '');
+  RefreshContent(Caption, '', '');
 end;
 
 procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
@@ -327,6 +340,20 @@ procedure TDataForm.PrepareTable(const ATableName: String);
     Col := TStringColumn.Create(DataStringGrid);
     Col.Header := AHeader;
     DataStringGrid.AddObject(Col);
+  end;
+
+  procedure _AddSaveCol(const ADataStringGrid: TStringGrid);
+  var
+    Col: TColumn;
+  begin
+    Col := TStringColumn.Create(DataStringGrid);
+    Col.Header := SAVE_COLUMN_NAME;
+    Col.ReadOnly := true;
+
+    DataStringGrid.AddObject(Col);
+    DataStringGrid.OnDrawColumnBackground := DoDrawSaveCellBackground;
+
+    FSaveCurrentRowCol := Col;
   end;
 
 var
@@ -382,6 +409,8 @@ begin
     );
     DBFieldsScrollBox.EndUpdate;
   end;
+
+  _AddSaveCol(DataStringGrid);
 
   RefreshContent(ATableName);
 end;
@@ -486,7 +515,7 @@ begin
     FreeAndNil(ParamsIn);
   end;
 
-  RefreshContent(Caption);
+  RefreshContent(Caption, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := DecDataStringGridRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -730,6 +759,51 @@ begin
   Result := FCurrentRowIndex;
 end;
 
+procedure TDataForm.UpdateCurrentRow(
+  const AStringGrid: TStringGrid;
+  const ACurrentRow: Integer);
+var
+  Value: String;
+  Col: Integer;
+  ColName: String;
+begin
+  for Col := 0 to Pred(AStringGrid.ColumnCount) do
+  begin
+    ColName := AStringGrid.Columns[Col].Header;
+    Value := AStringGrid.Cells[Col, ACurrentRow];
+
+    FDBFieldControlRegistry.ForwardEnumerator(
+      procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
+      var
+        DBField: TDBField;
+      begin
+        DBField := AObject.DBField;
+
+        if DBField.FieldName = ColName then
+        begin
+          DBField.FieldValue := Value;
+          AObject.Memo.Text := DBField.FieldValue;
+
+          ABreak := true;
+        end;
+      end);
+  end;
+
+  UpdateSpeedButtonClick(nil);
+end;
+
+procedure TDataForm.DoDrawSaveCellBackground(
+  Sender: TObject; const Canvas: TCanvas; const Column: TColumn;
+  const Bounds: TRectF;
+  const Row: Integer; const Value: TValue; const State: TGridDrawStates);
+begin
+  if Column <> FSaveCurrentRowCol then
+    Exit;
+
+  Canvas.Fill.Color := $FFD6F0FF;
+  Canvas.FillRect(Bounds, 0, 0, [], 1);
+end;
+
 function TDataForm.FormatDBFieldString(
   const ADBField: TDBField;
   const AText: String;
@@ -752,7 +826,7 @@ begin
   CollectFieldList(FieldListText, ValueListText, true);
   InsertIntoTable(Caption, FieldListText, ValueListText);
 
-  RefreshContent(Caption);
+  RefreshContent(Caption, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -845,7 +919,7 @@ begin
     FreeAndNil(FieldList);
   end;
 
-  RefreshContent(Caption, FWhereSection);
+  RefreshContent(Caption, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -865,7 +939,19 @@ var
   ForeignKeyTableObj: TForeignKeyTableObj;
   ForeignKey: TForeignKey;
   DataForm: TDataForm;
+  RowIndex: Integer;
+  ColHeader: String;
 begin
+  RowIndex := Row;
+
+  ColHeader := Column.Header;
+  if Column = FSaveCurrentRowCol then
+  begin
+    UpdateCurrentRow(DataStringGrid, RowIndex);
+
+    Exit;
+  end;
+
   FCurrentRowIndex := Row;
 
   DBRow := FDBRowList[FCurrentRowIndex];
@@ -973,6 +1059,9 @@ begin
   Name := AName;
 
   FWhereSection := '';
+  FOrderBySection := '';
+
+  FSaveCurrentRowCol := nil;
 end;
 
 procedure TDataForm.FormCreate(Sender: TObject);

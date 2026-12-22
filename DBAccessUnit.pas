@@ -388,9 +388,6 @@ var
   SQLTemplate: String;
   TableName: String;
   WhereSection: String;
-  //asd
-  sql: String;
-  //asd
 begin
   try
     SQLTemplateIdent := 'delete_from_table';
@@ -409,8 +406,6 @@ begin
       DBTools.Query.AddQuery(SQLTemplate);
       DBTools.Query.AddParameterAsString(':table_name', TableName, false);
       DBTools.Query.AddParameterAsString(':where_section', WhereSection, false);
-
-      sql := DBTools.Query.SQLQueryPrepared;
 
       DBTools.StartTransaction;
       try
