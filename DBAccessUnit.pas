@@ -44,6 +44,7 @@ uses
   , DBExceptionContainerUnit
   , DBRowUnit
   , System.Classes
+  , CommonUnit
   , DebugUnit
   ;
 
@@ -150,6 +151,8 @@ begin
       FiledList := _GenFieldList(DBRowList.DDLRowPattern);
       TableName := AInParams.AsStringByIdent['table_name'];
       WhereSection := AInParams.AsStringByIdent['where'];
+      WhereSection := CheckWhereSection(WhereSection);
+
       OrderBySection := AInParams.AsStringByIdent['order_by'];
 
       DBTools.CreateQuery;
@@ -157,7 +160,7 @@ begin
       DBTools.Query.AddQuery(SQLTemplate);
       DBTools.Query.AddParameterAsString(':table_name', TableName, false);
       DBTools.Query.AddParameterAsString(':field_list', FiledList, false);
-      DBTools.Query.AddParameterAsString(':where', WhereSection, false);
+      DBTools.Query.AddParameterAsString(':where_section', WhereSection, false);
       DBTools.Query.AddParameterAsString(':order_by', OrderBySection, false);
 
       QueryResult := DBTools.OpenQuery;
@@ -171,7 +174,7 @@ begin
           DBFieldTmp := DBRowList.DDLRowPattern.Field[Field.FieldName];
 
           DBField :=
-            TDBField.CreateDefaulDBField(
+            TDBField.CreateDBField(
               TableName,
               Field.FieldName,
               DBFieldTmp.FieldType,
@@ -281,15 +284,13 @@ begin
   try
     SQLTemplateIdent := 'update_table';
     SQLTemplate := SQLTemplates.GetTemplate(SQLTemplateIdent);
-    if Length(Trim(SQLTemplate)) = 0 then
-      raise Exception.
-        Create(Format('SQL template "%s" not found or empty', [SQLTemplateIdent]));
 
     DBTools := TDBTools.Create(DBFileName);
     try
       TableName := AInParams.AsStringByIdent['table_name'];
       FiledList := AInParams.AsStringByIdent['filed_list'];
       WhereSection := AInParams.AsStringByIdent['where_section'];
+      WhereSection := CheckWhereSection(WhereSection);
 
       DBTools.CreateQuery;
       DBTools.Query.ClearQuery;

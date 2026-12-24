@@ -7,6 +7,7 @@ uses
   ;
 
 procedure ClearScrollBoxContent(const AScrollBox: TScrollBox);
+function CheckWhereSection(const AWhere: String): String;
 
 implementation
 
@@ -45,5 +46,16 @@ begin
   end;
 end;
 
+function CheckWhereSection(const AWhere: String): String;
+var
+  WhereSection: String;
+begin
+  Result := '';
+
+  WhereSection := Trim(AWhere);
+
+  if not WhereSection.IsEmpty then
+    Result := Concat('where', ' ', WhereSection);
+end;
 
 end.

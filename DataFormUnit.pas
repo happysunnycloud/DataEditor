@@ -48,9 +48,18 @@ type
     OrderByLabel: TLabel;
     OrderBySpeedButton: TSpeedButton;
     OrderByButtonLayout: TLayout;
-    OrderBySpeedButtonImage: TImage;
+    SetOrderBySectionSpeedButtonImage: TImage;
     ClearOrderBySpeedButton: TSpeedButton;
-    ClearOrderBySpeedImage: TImage;
+    ClearOrderByMemoSpeedImage: TImage;
+    OrderByLayout: TLayout;
+    Layout1: TLayout;
+    WhereLabel: TLabel;
+    WhereMemo: TMemo;
+    WhereButtonsLayout: TLayout;
+    SetWhereSectionSpeedButton: TSpeedButton;
+    ClearWhereMemoSpeedButton: TSpeedButton;
+    ClearWhereMemoImage: TImage;
+    SetWhereSectionImage: TImage;
     procedure DataStringGridCellClick(const Column: TColumn;
       const Row: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -65,11 +74,14 @@ type
     procedure CancelSpeedButtonClick(Sender: TObject);
     procedure OrderBySpeedButtonClick(Sender: TObject);
     procedure ClearOrderBySpeedButtonClick(Sender: TObject);
+    procedure SetWhereSectionSpeedButtonClick(Sender: TObject);
+    procedure ClearWhereMemoSpeedButtonClick(Sender: TObject);
   private
     FDBFieldControlRegistry: TDBFieldControlRegistry;
     FDBRowList: TDBRowList;
     FCurrentRowIndex: Integer;
     FAcceptedProc: TAcceptedProcRef;
+    FWhereTableLink: String;
     FWhereSection: String;
     FOrderBySection: String;
     // Технический столбец - выполняет роль кнопки сохранения
@@ -109,8 +121,9 @@ type
     procedure PrepareTable(const ATableName: String);
     procedure RefreshContent(
       const ATableName: String;
-      const AWhereSection: String = '';
-      const AOrderBy: String = '');
+      const AWhereTableLink: String;
+      const AWhereSection: String;
+      const AOrderBySection: String);
     procedure FillDBFieldControls(const ARowIndex: Integer);
     procedure DoInsert;
     property DBRowList: TDBRowList read FDBRowList write FDBRowList;
@@ -161,6 +174,8 @@ end;
 
 { TDataForm }
 
+
+
 procedure TDataForm.CancelSpeedButtonClick(Sender: TObject);
 begin
   FAcceptedProc := nil;
@@ -178,10 +193,16 @@ begin
   OrderByMemo.Text := '';
 end;
 
+procedure TDataForm.ClearWhereMemoSpeedButtonClick(Sender: TObject);
+begin
+  WhereMemo.Lines.Clear;
+end;
+
 procedure TDataForm.RefreshContent(
   const ATableName: String;
-  const AWhereSection: String = '';
-  const AOrderBy: String = '');
+  const AWhereTableLink: String;
+  const AWhereSection: String;
+  const AOrderBySection: String);
 
   function _GetColByHeader(
     const ADataStringGrid: TStringGrid; const AFiledName: String): Integer;
@@ -206,18 +227,29 @@ var
   DBRow: TDBRow;
   DBField: TDBField;
   Col, Row: Integer;
+  WhereSection: String;
   OrderBySection: String;
   FieldValue: String;
+  VScrollBarValue: Double;
 begin
+  VScrollBarValue := 0;
+  if Assigned(DataStringGrid.VScrollBar) then
+    VScrollBarValue := DataStringGrid.VScrollBar.Value;
+
+  FWhereTableLink := AWhereTableLink;
+  WhereSection := FWhereTableLink;
   FWhereSection := AWhereSection;
 
-  FWhereSection := '';
-  if not AWhereSection.IsEmpty then
-    FWhereSection := 'where ' + AWhereSection;
+  if not FWhereSection.IsEmpty then
+  begin
+    if not WhereSection.IsEmpty then
+      WhereSection := Concat(WhereSection, ' and ');
+    WhereSection := Concat(WhereSection, '(',  FWhereSection, ')');
+  end;
 
-  FOrderBySection := AOrderBy;
-  if not AOrderBy.IsEmpty then
-    OrderBySection := 'order by ' + AOrderBy;
+  FOrderBySection := AOrderBySection;
+  if not AOrderBySection.IsEmpty then
+    OrderBySection := 'order by ' + AOrderBySection;
 
   DBRowList.Clear;
 
@@ -233,7 +265,7 @@ begin
   try
     ParamsIn.Add(ATableName, 'table_name');
     ParamsIn.AddAsRef(FDBRowList, 'DBRowList');
-    ParamsIn.Add(FWhereSection, 'where');
+    ParamsIn.Add(WhereSection, 'where');
     ParamsIn.Add(OrderBySection, 'order_by');
 
     TDBAccess.DBAParamsFunc(TDBAccess.SelectFromTable, ParamsIn, ParamsOut);
@@ -256,6 +288,9 @@ begin
       DataStringGrid.Cells[Col, Row] := FieldValue;
     end;
   end;
+
+  if VScrollBarValue > 0 then
+    DataStringGrid.ScrollTo(0, VScrollBarValue);
 end;
 
 procedure TDataForm.FillDBFieldControls(const ARowIndex: Integer);
@@ -309,7 +344,7 @@ begin
   CollectFieldList(FieldListText, ValueListText, true);
   if InsertIntoTable(Caption, FieldListText, ValueListText) then
   begin
-    RefreshContent(Caption);
+    RefreshContent(Caption, '', '', '');
 
     DataStringGrid.Row := FCurrentRowIndex;
     FillDBFieldControls(FCurrentRowIndex);
@@ -320,7 +355,15 @@ end;
 
 procedure TDataForm.RefreshSpeedButtonClick(Sender: TObject);
 begin
-  RefreshContent(Caption, '', '');
+  RefreshContent(Caption, '', '', '');
+end;
+
+procedure TDataForm.SetWhereSectionSpeedButtonClick(Sender: TObject);
+var
+  WhereSection: String;
+begin
+  WhereSection := Trim(WhereMemo.Text);
+  RefreshContent(Caption, FWhereTableLink, WhereSection, FOrderBySection);
 end;
 
 procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
@@ -328,7 +371,7 @@ var
   OrderBySection: String;
 begin
   OrderBySection := Trim(OrderByMemo.Text);
-  RefreshContent(Caption, '', OrderBySection);
+  RefreshContent(Caption, FWhereTableLink, FWhereSection, OrderBySection);
 end;
 
 procedure TDataForm.PrepareTable(const ATableName: String);
@@ -380,7 +423,7 @@ begin
     TDBAccess.DBAParamsFunc(TDBAccess.GetDDLForTable, ParamsIn, ParamsOut);
     DDLString := ParamsOut.AsStringByIdent['DDLString'];
 
-    FDBRowList.SetDDLRowPattern(DDLString);
+    FDBRowList.CreateDDLRowPattern(DDLString);
 
     DDLMemo.Text := DDLString;
   finally
@@ -412,7 +455,7 @@ begin
 
   _AddSaveCol(DataStringGrid);
 
-  RefreshContent(ATableName);
+  RefreshContent(ATableName, '', '', '');
 end;
 
 procedure TDataForm.DeleteSpeedButtonClick(Sender: TObject);
@@ -515,7 +558,7 @@ begin
     FreeAndNil(ParamsIn);
   end;
 
-  RefreshContent(Caption, FWhereSection, FOrderBySection);
+  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := DecDataStringGridRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -826,7 +869,7 @@ begin
   CollectFieldList(FieldListText, ValueListText, true);
   InsertIntoTable(Caption, FieldListText, ValueListText);
 
-  RefreshContent(Caption, FWhereSection, FOrderBySection);
+  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -847,7 +890,7 @@ begin
       DBField: TDBField;
     begin
       DBField := FDBRowList.DDLRowPattern.Field[AObject.DBField.FieldName];
-      AObject.Memo.Text := DBField.FieldValue;
+      AObject.Memo.Text := DBField.Default;
     end
   );
 
@@ -919,7 +962,7 @@ begin
     FreeAndNil(FieldList);
   end;
 
-  RefreshContent(Caption, FWhereSection, FOrderBySection);
+  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -985,7 +1028,7 @@ begin
       TableName := ForeignKeyTableObj.TableName;
       DataForm := FindDataForm(TableName);
       if Assigned(DataForm) then
-        DataForm.RefreshContent(TableName, WhereSection);
+        DataForm.RefreshContent(TableName, WhereSection, FWhereSection, FOrderBySection);
     end;
   finally
     FreeAndNil(ForeignKeyTableObjList);
@@ -1035,7 +1078,7 @@ begin
       TableName := ForeignKeyTableObj.TableName;
       DataForm := FindDataForm(TableName);
       if Assigned(DataForm) then
-        DataForm.RefreshContent(TableName, WhereSection);
+        DataForm.RefreshContent(TableName, WhereSection, FWhereSection, FOrderBySection);
     end;
   finally
     FreeAndNil(ForeignKeyTableObjList);
@@ -1058,6 +1101,7 @@ begin
 
   Name := AName;
 
+  FWhereTableLink := '';
   FWhereSection := '';
   FOrderBySection := '';
 

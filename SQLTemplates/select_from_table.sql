@@ -2,5 +2,5 @@ SELECT
 	:field_list
 FROM 
 	:table_name
-:where
+:where_section
 :order_by

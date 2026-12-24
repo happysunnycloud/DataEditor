@@ -11,13 +11,14 @@ const
   NULL_ID = -1;
   FIELD_TYPE_TEXT = 'text';
   FIELD_TYPE_INTEGER = 'integer';
+  FIELD_TYPE_NUMERIC = 'numeric';
   PRIMARY_KEY = 'primary key';
   FOREIGN_KEY = 'foreign key';
   REFERENCE_TO = 'references';
   AUTOINCREMENT_STR = 'autoincrement';
   NOT_NULL_STR = 'not null';
   UNIQUE_STR = 'unique';
-  DEFAULT_STR = 'default';
+  DEFAULT_STR = ' default ';
   CREATE_STR = 'create';
 
   ExcludingDDLString: array[0..3] of string =
@@ -62,11 +63,13 @@ type
     procedure CopyFrom(const ADBField: TDBField);
 
     class function ClearString(const ADirtString: String): String;
-    class function CreateDBField(
+    // Создает строку при парсинге DDL
+    // включая определения ключей, уникальности и т.п.
+    class function CreateDefDBField(
       const ATableName: String;
       const AFieldString: String): TDBField;
 
-    class function CreateDefaulDBField(
+    class function CreateDBField(
       const ATableName: String;
       const AFieldName: String;
       const AFieldType: String;
@@ -96,7 +99,6 @@ type
 
     function GetRow(const AIndex: Integer): TDBRow;
   protected
-
   public
     constructor Create(const ADDLTable: String = '');
     destructor Destroy; override;
@@ -105,9 +107,9 @@ type
     property DDLRowPattern: TDBRow read FDDLRowPattern;
 
     procedure Add(const ADBRow: TDBRow);
-    procedure SetDDLRowPattern(const ADDLString: String);
+    procedure CreateDDLRowPattern(const ADDLString: String);
 
-      procedure Clear;
+    procedure Clear;
   end;
 
 implementation
@@ -136,7 +138,7 @@ begin
   FFieldReference := '';
 end;
 
-class function TDBField.CreateDefaulDBField(
+class function TDBField.CreateDBField(
   const ATableName: String;
   const AFieldName: String;
   const AFieldType: String;
@@ -146,15 +148,20 @@ begin
   Result.TableName := ATableName;
   Result.FieldName := AFieldName;
   Result.FieldType := AFieldType;
-  if AFieldValue.Length > 0 then
-  begin
-    Result.FieldValue := AFieldValue
-  end
-  else
-  begin
-    if Result.FieldType = FIELD_TYPE_INTEGER then
-      Result.FieldValue := '0';
-  end;
+  Result.FieldValue := AFieldValue;
+
+//  if AFieldValue.Length > 0 then
+//  begin
+//    Result.FieldValue := AFieldValue
+//  end
+//  else        aaa
+//  begin
+//    if Result.FieldType = FIELD_TYPE_INTEGER then
+//      Result.FieldValue := '0'
+//    else
+//    if Result.FieldType = FIELD_TYPE_NUMERIC then
+//      Result.FieldValue := '0';
+//  end;
 end;
 
 procedure TDBField.CopyFrom(const ADBField: TDBField);
@@ -185,16 +192,35 @@ begin
   end;
 end;
 
-class function TDBField.CreateDBField(
+class function TDBField.CreateDefDBField(
   const ATableName: String;
   const AFieldString: String): TDBField;
+
+  procedure _ClearString(var AParsingString: String);
+  const
+    ExcludingStr: array[0..4] of String = ('default', ',', '(', ')', '"');
+  var
+    i: Integer;
+  begin
+    i := Length(ExcludingStr);
+    while i > 0 do
+    begin
+      Dec(i);
+
+      AParsingString := StringReplace(
+        AParsingString,
+        ExcludingStr[i],
+        '',
+        [rfReplaceAll, rfIgnoreCase]);
+    end;
+  end;
 
   function _ParseDefault(const AParsingString: String): String;
   var
     ParsingString: String;
   begin
-    ParsingString :=
-      StringReplace(AParsingString, 'default', '', [rfReplaceAll, rfIgnoreCase]);
+    ParsingString := AParsingString;
+    _ClearString(ParsingString);
 
     Result := ParsingString;
   end;
@@ -230,7 +256,7 @@ begin
     FieldType := ClearString(SplittedStrings[1]);
 
     Result :=
-      TDBField.CreateDefaulDBField(
+      TDBField.CreateDBField(
         ATableName,
         FieldName,
         FieldType);
@@ -336,14 +362,6 @@ type
     SplittedArray := ASource.Split([' ']);
 
     Result := SplittedArray[2];
-  end;
-
-  function _CreateDBField(
-    const ATableName: String;
-    const ADDLString: String): TDBField;
-  begin
-    Result := TDBField.CreateDBField(ATableName, ADDLString);
-    Add(Result);
   end;
 
   procedure _ParseReference(
@@ -462,6 +480,7 @@ var
   TrimedString: String;
   i: Integer;
   TableName: String;
+  NewDBField: TDBField;
   DBField: TDBField;
   PrimaryKeyFound: Boolean;
 begin
@@ -498,7 +517,8 @@ begin
     TrimedString := Trim(ParsingString);
     if TrimedString.Length > 0 then
     begin
-      _CreateDBField(TableName, TrimedString);
+      NewDBField := TDBField.CreateDefDBField(TableName, TrimedString);
+      Add(NewDBField);
     end;
 
     Inc(i);
@@ -574,10 +594,10 @@ begin
 
   FDDLRowPattern := nil;
 
-  SetDDLRowPattern(ADDLTable);
+  CreateDDLRowPattern(ADDLTable);
 end;
 
-procedure TDBRowList.SetDDLRowPattern(const ADDLString: String);
+procedure TDBRowList.CreateDDLRowPattern(const ADDLString: String);
 begin
   if Assigned(FDDLRowPattern) then
     FreeAndNil(FDDLRowPattern);
