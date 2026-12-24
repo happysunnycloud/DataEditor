@@ -27,7 +27,7 @@ type
   TDBFieldControl = class(TControl)
   strict private
     FRegistryRef: TDBFieldControlRegistry;
-    FDBField: TDBField;
+    FDBFieldRef: TDBField;
     FLabel: TLabel;
     FMemo: TMemo;
   public
@@ -38,7 +38,7 @@ type
       const AOrderByMemoRef: TMemo); reintroduce;
     destructor Destroy; override;
 
-    property DBField: TDBField read FDBField;
+    property DBFieldRef: TDBField read FDBFieldRef;
     property Memo: TMemo read FMemo write FMemo;
   end;
 
@@ -82,7 +82,7 @@ begin
 
   FRegistryRef := ARegistryRef;
 
-  FDBField := AFDBField;
+  FDBFieldRef := AFDBField;
 
   Parent := AOwner;
 
@@ -92,7 +92,7 @@ begin
   FieldLayout.Align := TAlignLayout.Top;
 
   Button := TOrderByButton.Create(FieldLayout);
-  Button.Field := FDBField.FieldName;
+  Button.Field := FDBFieldRef.FieldName;
   Button.Parent := FieldLayout;
   Button.Text := '↑';
   Button.Height := 30;
@@ -102,7 +102,7 @@ begin
   Button.OrderByDirection := odAsc;
 
   Button := TOrderByButton.Create(FieldLayout);
-  Button.Field := FDBField.FieldName;
+  Button.Field := FDBFieldRef.FieldName;
   Button.Parent := FieldLayout;
   Button.Text := '↓';
   Button.Height := 30;
@@ -112,7 +112,7 @@ begin
   Button.OrderByDirection := odDesc;
 
   Button := TOrderByButton.Create(FieldLayout);
-  Button.Field := FDBField.FieldName;
+  Button.Field := FDBFieldRef.FieldName;
   Button.Parent := FieldLayout;
   Button.Text := '-';
   Button.Height := 30;
@@ -129,31 +129,31 @@ begin
   FLabel.Align := TAlignLayout.Left;
 
   ForeignKey := '';
-  if FDBField.IsForeignKey then
+  if FDBFieldRef.IsForeignKey then
     ForeignKey := Format(' is %s ref: %s (%s)',
-      [FOREIGN_KEY, FDBField.TableReference, FDBField.FieldReference]);
+      [FOREIGN_KEY, FDBFieldRef.TableReference, FDBFieldRef.FieldReference]);
 
   PrimaryKeyAttribute := '';
-  if FDBField.IsPrimaryKey then
+  if FDBFieldRef.IsPrimaryKey then
     PrimaryKeyAttribute := Format(' (%s)', [PRIMARY_KEY]);
 
   AutoIncrementAttribute := '';
-  if FDBField.IsAutoIncrement then
+  if FDBFieldRef.IsAutoIncrement then
     AutoIncrementAttribute := ' (autoincrement)';
 
   NotNullAttribute := '';
-  if FDBField.IsNotNull then
+  if FDBFieldRef.IsNotNull then
     NotNullAttribute := ' (not null)';
 
   UniqueAttribute := '';
-  if FDBField.IsUnique then
+  if FDBFieldRef.IsUnique then
     UniqueAttribute := ' (unique)';
 
   FLabel.Text :=
     Concat(
-      FDBField.FieldName,
+      FDBFieldRef.FieldName,
       ' ',
-      FDBField.FieldType,
+      FDBFieldRef.FieldType,
       PrimaryKeyAttribute,
       AutoIncrementAttribute,
       UniqueAttribute,
@@ -164,11 +164,11 @@ begin
   FMemo.Parent := Self;
   FMemo.Align := TAlignLayout.Client;
   FMemo.Lines.Text := '';
-  FMemo.Enabled := not FDBField.IsAutoIncrement;
+  FMemo.Enabled := not FDBFieldRef.IsAutoIncrement;
 
   Width := 200;
   Height := 100;
-  if FDBField.FieldType = FIELD_TYPE_INTEGER then
+  if FDBFieldRef.FieldType = FIELD_TYPE_INTEGER then
     Height := FLabel.Height + 25;
 
   FRegistryRef.RegisterObject(Self);
@@ -209,7 +209,7 @@ begin
   BackwardEnumerator(
     procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
     begin
-      if AFDBField.FieldName = AObject.DBField.FieldName then
+      if AFDBField.FieldName = AObject.DBFieldRef.FieldName then
       begin
         DBFieldControl := AObject;
 

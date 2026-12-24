@@ -27,8 +27,8 @@ type
     NavigationLayout: TLayout;
     RefreshSpeedButton: TSpeedButton;
     RefreshSpeedButtonImage: TImage;
-    UpdateSpeedButton: TSpeedButton;
-    UpdateSpeedButtonImage: TImage;
+    UpdateRowSpeedButton: TSpeedButton;
+    UpdateRowSpeedButtonImage: TImage;
     FunctionsLayout: TLayout;
     DuplicateSpeedButton: TSpeedButton;
     AddSpeedButton: TSpeedButton;
@@ -60,14 +60,15 @@ type
     ClearWhereMemoSpeedButton: TSpeedButton;
     ClearWhereMemoImage: TImage;
     SetWhereSectionImage: TImage;
-    SpeedButton1: TSpeedButton;
+    UpdateTableSpeedButton: TSpeedButton;
+    UpdateTableImage: TImage;
     procedure DataStringGridCellClick(const Column: TColumn;
       const Row: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormDestroy(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure RefreshSpeedButtonClick(Sender: TObject);
-    procedure UpdateSpeedButtonClick(Sender: TObject);
+    procedure UpdateRowSpeedButtonClick(Sender: TObject);
     procedure DuplicateSpeedButtonClick(Sender: TObject);
     procedure AddSpeedButtonClick(Sender: TObject);
     procedure DeleteSpeedButtonClick(Sender: TObject);
@@ -77,11 +78,10 @@ type
     procedure ClearOrderBySpeedButtonClick(Sender: TObject);
     procedure SetWhereSectionSpeedButtonClick(Sender: TObject);
     procedure ClearWhereMemoSpeedButtonClick(Sender: TObject);
-    procedure SpeedButton1Click(Sender: TObject);
+    procedure UpdateTableSpeedButtonClick(Sender: TObject);
   private
     FDBFieldControlRegistry: TDBFieldControlRegistry;
     FDBRowList: TDBRowList;
-    FDDLRowPattern: TDBPatternRow;
     FCurrentRowIndex: Integer;
     FAcceptedProc: TAcceptedProcRef;
     FWhereTableLink: String;
@@ -96,8 +96,9 @@ type
 
     // Проходит по контролам строки и собирает секцию для sql-инструкции update
     procedure UpdateCurrentRow;
-    // Проходит по полям грида одной строки и заполняет контролы
-    procedure FillRowControls(
+    // Проходит по полям грида одной строки и обновляет значения
+    // в TDBField для строки TDBRow
+    procedure RefreshDBFieldsValues(
       const AStringGrid: TStringGrid;
       const ARow: Integer);
 
@@ -190,6 +191,13 @@ begin
   FAcceptedProc := nil;
 
   AcceptLayout.Visible := false;
+
+  RefreshSpeedButton.Enabled := true;
+  UpdateTableSpeedButton.Enabled := true;
+  UpdateRowSpeedButton.Enabled := true;
+  DuplicateSpeedButton.Enabled := true;
+  AddSpeedButton.Enabled := true;
+  DeleteSpeedButton.Enabled := true;
 end;
 
 procedure TDataForm.ClearContent;
@@ -338,7 +346,7 @@ begin
   FDBFieldControlRegistry.ForwardEnumerator(
     procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
     begin
-      if AObject.DBField.IsNotNull then
+      if AObject.DBFieldRef.IsNotNull then
         if AObject.Memo.Text.Length = 0 then
         begin
           NotNullCheking := false;
@@ -380,21 +388,18 @@ begin
   RefreshContent(Caption, FWhereTableLink, WhereSection, FOrderBySection);
 end;
 
-procedure TDataForm.SpeedButton1Click(Sender: TObject);
+procedure TDataForm.UpdateTableSpeedButtonClick(Sender: TObject);
 var
   Col, Row: Integer;
   CurrentHashString: String;
   HashString: String;
-//  StringForUpdateSection: String;
-//  FieldName: String;
-//  Value: String;
 begin
   DataStringGrid.EditorMode := false;
 
   for Row := 0 to Pred(DataStringGrid.RowCount) do
   begin
     HashString := '';
-    //StringForUpdateSection := '';
+
     for Col := 0 to Pred(DataStringGrid.ColumnCount) do
     begin
       if DataStringGrid.ColumnByIndex(Col) = FSaveCurrentRowCol then
@@ -410,14 +415,6 @@ begin
         Continue;
       end;
 
-//      FieldName := DataStringGrid.ColumnByIndex(Col).Header;
-//      Value := DataStringGrid.Cells[Col, Row];
-//      if FDBRowList.DDLRowPattern.Items[Col].FieldType = FIELD_TYPE_TEXT then
-//        Value := QuotedStr(Value);
-//
-//      StringForUpdateSection := StringForUpdateSection +
-//        Format('%s = %s%s', [FieldName, Value, ', ']);
-
       HashString := HashString + DataStringGrid.Cells[Col, Row];
     end;
 
@@ -426,10 +423,16 @@ begin
 
     if CurrentHashString <> HashString then
     begin
-      FillRowControls(DataStringGrid, Row);
+      RefreshDBFieldsValues(DataStringGrid, Row);
+      FillDBFieldControls(Row);
       UpdateCurrentRow;
     end;
   end;
+
+//  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
+
+  DataStringGrid.Row := FCurrentRowIndex;
+  FillDBFieldControls(FCurrentRowIndex);
 end;
 
 procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
@@ -516,7 +519,6 @@ begin
     DDLString := ParamsOut.AsStringByIdent['DDLString'];
 
     FDBRowList.CreateDDLRowPattern(DDLString);
-    FDDLRowPattern := TDBPatternRow.Create(DDLString);
 
     DDLMemo.Text := DDLString;
   finally
@@ -732,7 +734,7 @@ begin
       var
         DBField: TDBField;
       begin
-        DBField := AObject.DBField;
+        DBField := AObject.DBFieldRef;
         MemoText := AObject.Memo.Text;
         if DBField.IsAutoIncrement then
         begin
@@ -812,7 +814,7 @@ begin
       DBField: TDBField;
       MemoText: String;
     begin
-      DBField := AObject.DBField;
+      DBField := AObject.DBFieldRef;
       MemoText := AObject.Memo.Text;
       if DBField.IsPrimaryKey then
       begin
@@ -854,7 +856,7 @@ begin
     var
       DBField: TDBField;
     begin
-      DBField := AObject.DBField;
+      DBField := AObject.DBFieldRef;
 
       IsNotNull := DBField.IsNotNull;
       IsForeignKey := DBField.IsForeignKey;
@@ -897,37 +899,31 @@ begin
   Result := FCurrentRowIndex;
 end;
 
-{TODO: разобраться с "близнецами"
-       TDataForm.FillDBFieldControls(const ARowIndex: Integer);
-       TDataForm.FillRowControls }
-procedure TDataForm.FillRowControls(
+procedure TDataForm.RefreshDBFieldsValues(
   const AStringGrid: TStringGrid;
   const ARow: Integer);
 var
   Value: String;
   Col: Integer;
   ColName: String;
+  DBRow: TDBRow;
+  DBField: TDBField;
 begin
+  DBRow := FDBRowList[ARow];
   for Col := 0 to Pred(AStringGrid.ColumnCount) do
   begin
     ColName := AStringGrid.Columns[Col].Header;
     Value := AStringGrid.Cells[Col, ARow];
 
-    FDBFieldControlRegistry.ForwardEnumerator(
-      procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
-      var
-        DBField: TDBField;
+    try
+      DBField := DBRow.Field[ColName];
+      DBField.FieldValue := Value;
+    except
+      on e: EFieldNotFoundException do
       begin
-        DBField := AObject.DBField;
-
-        if DBField.FieldName = ColName then
-        begin
-          DBField.FieldValue := Value;
-          AObject.Memo.Text := DBField.FieldValue;
-
-          ABreak := true;
-        end;
-      end);
+        // just silence
+      end;
+    end;
   end;
 end;
 
@@ -975,17 +971,31 @@ procedure TDataForm.AcceptSpeedButtonClick(Sender: TObject);
 begin
   if Assigned(FAcceptedProc) then
     FAcceptedProc;
+
+  RefreshSpeedButton.Enabled := true;
+  UpdateTableSpeedButton.Enabled := true;
+  UpdateRowSpeedButton.Enabled := true;
+  DuplicateSpeedButton.Enabled := true;
+  AddSpeedButton.Enabled := true;
+  DeleteSpeedButton.Enabled := true;
 end;
 
 procedure TDataForm.AddSpeedButtonClick(Sender: TObject);
 begin
+  RefreshSpeedButton.Enabled := false;
+  UpdateTableSpeedButton.Enabled := false;
+  UpdateRowSpeedButton.Enabled := false;
+  DuplicateSpeedButton.Enabled := false;
+  AddSpeedButton.Enabled := false;
+  DeleteSpeedButton.Enabled := false;
+
   // Установим дефолтные значения по паттерну
   FDBFieldControlRegistry.ForwardEnumerator(
     procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
     var
       DBField: TDBField;
     begin
-      DBField := FDBRowList.DDLRowPattern.Field[AObject.DBField.FieldName];
+      DBField := FDBRowList.DDLRowPattern.Field[AObject.DBFieldRef.FieldName];
       AObject.Memo.Text := DBField.Default;
     end
   );
@@ -1019,7 +1029,7 @@ begin
       var
         DBField: TDBField;
       begin
-        DBField := AObject.DBField;
+        DBField := AObject.DBFieldRef;
         MemoText := AObject.Memo.Text;
 
         FieldString := FormatDBFieldString(DBField, MemoText, ', ');
@@ -1055,7 +1065,7 @@ begin
   end;
 end;
 
-procedure TDataForm.UpdateSpeedButtonClick(Sender: TObject);
+procedure TDataForm.UpdateRowSpeedButtonClick(Sender: TObject);
 begin
   UpdateCurrentRow;
 
@@ -1087,8 +1097,8 @@ begin
   ColHeader := Column.Header;
   if Column = FSaveCurrentRowCol then
   begin
-    FillRowControls(DataStringGrid, RowIndex);
-    UpdateSpeedButtonClick(nil);
+    RefreshDBFieldsValues(DataStringGrid, RowIndex);
+    UpdateRowSpeedButtonClick(nil);
 
     Exit;
   end;
@@ -1194,7 +1204,6 @@ begin
 
   FDBFieldControlRegistry := nil;
   FDBRowList := nil;
-  FDDLRowPattern := nil;
   FCurrentRowIndex := -1;
   FAcceptedProc := nil;
 
@@ -1228,7 +1237,6 @@ begin
   TLayoutHelper.SaveFormLayout(Self, Trim(OrderByMemo.Text));
 
   FreeAndNil(FDBRowList);
-  FreeAndNil(FDDLRowPattern);
   FreeAndNil(FDBFieldControlRegistry);
 end;
 

@@ -1,4 +1,7 @@
-﻿unit DataEditorUnit;
+﻿// Работаем от TDBRowList - это главный источник данных,
+// Грид только отображает, как и контролы полей
+
+unit DataEditorUnit;
 
 interface
 

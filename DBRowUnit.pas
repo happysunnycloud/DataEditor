@@ -5,6 +5,7 @@ interface
 uses
     System.Generics.Collections
   , System.Classes
+  , System.SysUtils
   ;
 
 const
@@ -92,15 +93,10 @@ type
     property Field[const AName: String]: TDBField read GetField;
   end;
 
-  TDBPatternRow = TDBRow;
-
-  {TODO: подумать - структура нужна для вытаскивания строк из sql запроса}
-  {TODO: подумать - разделить поля TDBRow и TDBPatternRow и
-         TDBField и TDBPatternField}
   TDBRowList = class(TList<TDBRow>)
   strict private
     // Содержит весь состав полей с типами из DDL таблицы
-    FDDLRowPattern: TDBPatternRow;
+    FDDLRowPattern: TDBRow;
 
     function GetRow(const AIndex: Integer): TDBRow;
   protected
@@ -117,11 +113,13 @@ type
     procedure Clear;
   end;
 
+  EFieldNotFoundException = class(Exception)
+  end;
+
 implementation
 
 uses
-    System.SysUtils
-  , StringToolsUnit
+    StringToolsUnit
   ;
 
 { TDBField }
@@ -566,8 +564,11 @@ begin
       Exit(Field);
   end;
 
-  raise Exception.
+  raise EFieldNotFoundException.
     CreateFmt('TDBRow.GetField -> Field "%s" not found', [AName]);
+
+//  raise Exception.
+//    CreateFmt('TDBRow.GetField -> Field "%s" not found', [AName]);
 end;
 
 constructor TDBRow.Create(const ADDLString: String = '');
@@ -607,7 +608,7 @@ begin
   if Assigned(FDDLRowPattern) then
     FreeAndNil(FDDLRowPattern);
 
-  FDDLRowPattern := TDBPatternRow.Create(ADDLString);
+  FDDLRowPattern := TDBRow.Create(ADDLString);
 end;
 
 procedure TDBRowList.Clear;
