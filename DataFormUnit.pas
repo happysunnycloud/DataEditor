@@ -60,6 +60,7 @@ type
     ClearWhereMemoSpeedButton: TSpeedButton;
     ClearWhereMemoImage: TImage;
     SetWhereSectionImage: TImage;
+    SpeedButton1: TSpeedButton;
     procedure DataStringGridCellClick(const Column: TColumn;
       const Row: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -76,9 +77,11 @@ type
     procedure ClearOrderBySpeedButtonClick(Sender: TObject);
     procedure SetWhereSectionSpeedButtonClick(Sender: TObject);
     procedure ClearWhereMemoSpeedButtonClick(Sender: TObject);
+    procedure SpeedButton1Click(Sender: TObject);
   private
     FDBFieldControlRegistry: TDBFieldControlRegistry;
     FDBRowList: TDBRowList;
+    FDDLRowPattern: TDBPatternRow;
     FCurrentRowIndex: Integer;
     FAcceptedProc: TAcceptedProcRef;
     FWhereTableLink: String;
@@ -86,6 +89,17 @@ type
     FOrderBySection: String;
     // Технический столбец - выполняет роль кнопки сохранения
     FSaveCurrentRowCol: TColumn;
+    // Технический столбец - содержит hash строки
+    FHashCol: TColumn;
+    // Технический столбец - содержит hash строки
+    FCalcHashCol: TColumn;
+
+    // Проходит по контролам строки и собирает секцию для sql-инструкции update
+    procedure UpdateCurrentRow;
+    // Проходит по полям грида одной строки и заполняет контролы
+    procedure FillRowControls(
+      const AStringGrid: TStringGrid;
+      const ARow: Integer);
 
     procedure ClearContent;
     function InsertIntoTable(
@@ -106,10 +120,6 @@ type
     function CheckFields: Boolean;
 
     function DecDataStringGridRowIndex: Integer;
-
-    procedure UpdateCurrentRow(
-      const AStringGrid: TStringGrid;
-      const ACurrentRow: Integer);
 
     procedure DoDrawSaveCellBackground(
       Sender: TObject; const Canvas: TCanvas; const Column: TColumn;
@@ -143,6 +153,7 @@ uses
   , FMX.FormLayoutXMLUnit
   , CommonUnit
   , ConstantsUnit
+  , CryptoUtils
   , DebugUnit
   ;
 
@@ -173,8 +184,6 @@ begin
 end;
 
 { TDataForm }
-
-
 
 procedure TDataForm.CancelSpeedButtonClick(Sender: TObject);
 begin
@@ -231,6 +240,7 @@ var
   OrderBySection: String;
   FieldValue: String;
   VScrollBarValue: Double;
+  HashString: String;
 begin
   VScrollBarValue := 0;
   if Assigned(DataStringGrid.VScrollBar) then
@@ -274,19 +284,23 @@ begin
     FreeAndNil(ParamsIn);
   end;
 
-//  DataStringGrid.RowCount := 0;
-
   for DBRow in FDBRowList do
   begin
+    HashString := '';
     DataStringGrid.RowCount := DataStringGrid.RowCount + 1;
     Row := DataStringGrid.RowCount - 1;
-    DataStringGrid.Cells[FSaveCurrentRowCol.Index, Row] := 'Save this row';
     for DBField in DBRow do
     begin
       Col := _GetColByHeader(DataStringGrid, DBField.FieldName);
       FieldValue := DBField.FieldValue;
       DataStringGrid.Cells[Col, Row] := FieldValue;
+
+      HashString := HashString + FieldValue;
     end;
+
+    DataStringGrid.Cells[FSaveCurrentRowCol.Index, Row] := 'Save this row';
+    DataStringGrid.Cells[FHashCol.Index, Row] :=
+      TCryptoUtils.GetStringHash(HashString);
   end;
 
   if VScrollBarValue > 0 then
@@ -366,6 +380,58 @@ begin
   RefreshContent(Caption, FWhereTableLink, WhereSection, FOrderBySection);
 end;
 
+procedure TDataForm.SpeedButton1Click(Sender: TObject);
+var
+  Col, Row: Integer;
+  CurrentHashString: String;
+  HashString: String;
+//  StringForUpdateSection: String;
+//  FieldName: String;
+//  Value: String;
+begin
+  DataStringGrid.EditorMode := false;
+
+  for Row := 0 to Pred(DataStringGrid.RowCount) do
+  begin
+    HashString := '';
+    //StringForUpdateSection := '';
+    for Col := 0 to Pred(DataStringGrid.ColumnCount) do
+    begin
+      if DataStringGrid.ColumnByIndex(Col) = FSaveCurrentRowCol then
+        Continue;
+
+      if DataStringGrid.ColumnByIndex(Col) = FCalcHashCol then
+        Continue;
+
+      if DataStringGrid.ColumnByIndex(Col) = FHashCol then
+      begin
+        CurrentHashString := DataStringGrid.Cells[Col, Row];
+
+        Continue;
+      end;
+
+//      FieldName := DataStringGrid.ColumnByIndex(Col).Header;
+//      Value := DataStringGrid.Cells[Col, Row];
+//      if FDBRowList.DDLRowPattern.Items[Col].FieldType = FIELD_TYPE_TEXT then
+//        Value := QuotedStr(Value);
+//
+//      StringForUpdateSection := StringForUpdateSection +
+//        Format('%s = %s%s', [FieldName, Value, ', ']);
+
+      HashString := HashString + DataStringGrid.Cells[Col, Row];
+    end;
+
+    HashString := TCryptoUtils.GetStringHash(HashString);
+    DataStringGrid.Cells[FCalcHashCol.Index, Row] := HashString;
+
+    if CurrentHashString <> HashString then
+    begin
+      FillRowControls(DataStringGrid, Row);
+      UpdateCurrentRow;
+    end;
+  end;
+end;
+
 procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
 var
   OrderBySection: String;
@@ -399,6 +465,32 @@ procedure TDataForm.PrepareTable(const ATableName: String);
     FSaveCurrentRowCol := Col;
   end;
 
+  procedure _AddHashCol(const ADataStringGrid: TStringGrid);
+  var
+    Col: TColumn;
+  begin
+    Col := TStringColumn.Create(DataStringGrid);
+    Col.Header := HASH_COLUMN_NAME;
+    Col.ReadOnly := true;
+
+    DataStringGrid.AddObject(Col);
+
+    FHashCol := Col;
+  end;
+
+  procedure _AddCalcHashCol(const ADataStringGrid: TStringGrid);
+  var
+    Col: TColumn;
+  begin
+    Col := TStringColumn.Create(DataStringGrid);
+    Col.Header := HASH_COLUMN_NAME;
+    Col.ReadOnly := true;
+
+    DataStringGrid.AddObject(Col);
+
+    FCalcHashCol := Col;
+  end;
+
 var
   ParamsIn: TParamsExt;
   ParamsOut: TParamsExt;
@@ -424,6 +516,7 @@ begin
     DDLString := ParamsOut.AsStringByIdent['DDLString'];
 
     FDBRowList.CreateDDLRowPattern(DDLString);
+    FDDLRowPattern := TDBPatternRow.Create(DDLString);
 
     DDLMemo.Text := DDLString;
   finally
@@ -454,6 +547,8 @@ begin
   end;
 
   _AddSaveCol(DataStringGrid);
+  _AddHashCol(DataStringGrid);
+  _AddCalcHashCol(DataStringGrid);
 
   RefreshContent(ATableName, '', '', '');
 end;
@@ -802,9 +897,12 @@ begin
   Result := FCurrentRowIndex;
 end;
 
-procedure TDataForm.UpdateCurrentRow(
+{TODO: разобраться с "близнецами"
+       TDataForm.FillDBFieldControls(const ARowIndex: Integer);
+       TDataForm.FillRowControls }
+procedure TDataForm.FillRowControls(
   const AStringGrid: TStringGrid;
-  const ACurrentRow: Integer);
+  const ARow: Integer);
 var
   Value: String;
   Col: Integer;
@@ -813,7 +911,7 @@ begin
   for Col := 0 to Pred(AStringGrid.ColumnCount) do
   begin
     ColName := AStringGrid.Columns[Col].Header;
-    Value := AStringGrid.Cells[Col, ACurrentRow];
+    Value := AStringGrid.Cells[Col, ARow];
 
     FDBFieldControlRegistry.ForwardEnumerator(
       procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
@@ -831,8 +929,6 @@ begin
         end;
       end);
   end;
-
-  UpdateSpeedButtonClick(nil);
 end;
 
 procedure TDataForm.DoDrawSaveCellBackground(
@@ -899,7 +995,7 @@ begin
   AcceptLayout.Visible := true;
 end;
 
-procedure TDataForm.UpdateSpeedButtonClick(Sender: TObject);
+procedure TDataForm.UpdateCurrentRow;
 var
   FieldList: TStringList;
   FieldString: String;
@@ -918,49 +1014,50 @@ begin
 
   FieldList := TStringList.Create;
   try
+    FDBFieldControlRegistry.ForwardEnumerator(
+      procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
+      var
+        DBField: TDBField;
+      begin
+        DBField := AObject.DBField;
+        MemoText := AObject.Memo.Text;
+
+        FieldString := FormatDBFieldString(DBField, MemoText, ', ');
+        FieldList.Add(FieldString);
+      end
+    );
+
+    FieldListText := Trim(FieldList.Text);
+    FieldListText := Copy(FieldListText, 1, Length(FieldListText) - 1);
+
+    WhereSection := Format('%s', [IdFieldText]);
+
+    ParamsIn := TParamsExt.Create;
     try
-      FDBFieldControlRegistry.ForwardEnumerator(
-        procedure (const AObject: TDBFieldControl; var ABreak: Boolean)
-        var
-          DBField: TDBField;
-        begin
-          DBField := AObject.DBField;
-          MemoText := AObject.Memo.Text;
+      ParamsIn.Add(Caption, 'table_name');
+      ParamsIn.Add(FieldListText, 'filed_list');
+      ParamsIn.Add(WhereSection, 'where_section');
 
-          FieldString := FormatDBFieldString(DBField, MemoText, ', ');
-          FieldList.Add(FieldString);
-        end
-      );
-
-      FieldListText := Trim(FieldList.Text);
-      FieldListText := Copy(FieldListText, 1, Length(FieldListText) - 1);
-
-      WhereSection := Format('%s', [IdFieldText]);
-
-      ParamsIn := TParamsExt.Create;
       try
-        ParamsIn.Add(Caption, 'table_name');
-        ParamsIn.Add(FieldListText, 'filed_list');
-        ParamsIn.Add(WhereSection, 'where_section');
-
-        try
-          TDBAccess.DBAParamsFunc(TDBAccess.UpdateTable, ParamsIn, nil);
-        except
-          on e: TDBExceptionContainer do
-          begin
-            if e.Kind.ToString = 'ekUKViolated' then
-              ShowMessage(Concat('Violation of uniqueness', ' -> ', e.Message));
-          end;
+        TDBAccess.DBAParamsFunc(TDBAccess.UpdateTable, ParamsIn, nil);
+      except
+        on e: TDBExceptionContainer do
+        begin
+          if e.Kind.ToString = 'ekUKViolated' then
+            ShowMessage(Concat('Violation of uniqueness', ' -> ', e.Message));
         end;
-      finally
-        FreeAndNil(ParamsIn);
       end;
     finally
-      FreeAndNil(FieldList);
+      FreeAndNil(ParamsIn);
     end;
   finally
     FreeAndNil(FieldList);
   end;
+end;
+
+procedure TDataForm.UpdateSpeedButtonClick(Sender: TObject);
+begin
+  UpdateCurrentRow;
 
   RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
 
@@ -990,7 +1087,8 @@ begin
   ColHeader := Column.Header;
   if Column = FSaveCurrentRowCol then
   begin
-    UpdateCurrentRow(DataStringGrid, RowIndex);
+    FillRowControls(DataStringGrid, RowIndex);
+    UpdateSpeedButtonClick(nil);
 
     Exit;
   end;
@@ -1096,6 +1194,7 @@ begin
 
   FDBFieldControlRegistry := nil;
   FDBRowList := nil;
+  FDDLRowPattern := nil;
   FCurrentRowIndex := -1;
   FAcceptedProc := nil;
 
@@ -1106,6 +1205,8 @@ begin
   FOrderBySection := '';
 
   FSaveCurrentRowCol := nil;
+  FHashCol := nil;
+  FCalcHashCol := nil;
 end;
 
 procedure TDataForm.FormCreate(Sender: TObject);
@@ -1127,6 +1228,7 @@ begin
   TLayoutHelper.SaveFormLayout(Self, Trim(OrderByMemo.Text));
 
   FreeAndNil(FDBRowList);
+  FreeAndNil(FDDLRowPattern);
   FreeAndNil(FDBFieldControlRegistry);
 end;
 

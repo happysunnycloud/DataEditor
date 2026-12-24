@@ -26,6 +26,7 @@ uses
   BinFileTypes in '..\DevelopmentsCollection\Types\BinFileTypes.pas',
   StreamHandler in '..\DevelopmentsCollection\Stream\StreamHandler.pas',
   OrderByButtonUnit in 'OrderByButtonUnit.pas',
+  CryptoUtils in 'CryptoUtils.pas',
   ConstantsUnit in 'ConstantsUnit.pas';
 
 {$R *.res}

@@ -1,4 +1,4 @@
-unit DBRowUnit;
+п»їunit DBRowUnit;
 
 interface
 
@@ -63,8 +63,8 @@ type
     procedure CopyFrom(const ADBField: TDBField);
 
     class function ClearString(const ADirtString: String): String;
-    // Создает строку при парсинге DDL
-    // включая определения ключей, уникальности и т.п.
+    // РЎРѕР·РґР°РµС‚ СЃС‚СЂРѕРєСѓ РїСЂРё РїР°СЂСЃРёРЅРіРµ DDL
+    // РІРєР»СЋС‡Р°СЏ РѕРїСЂРµРґРµР»РµРЅРёСЏ РєР»СЋС‡РµР№, СѓРЅРёРєР°Р»СЊРЅРѕСЃС‚Рё Рё С‚.Рї.
     class function CreateDefDBField(
       const ATableName: String;
       const AFieldString: String): TDBField;
@@ -76,7 +76,7 @@ type
       const AFieldValue: String = ''): TDBField;
   end;
 
-  // Переименовать в TDBRow
+  // РџРµСЂРµРёРјРµРЅРѕРІР°С‚СЊ РІ TDBRow
   // TDBFieldList -> TDBRow
   TDBRow = class(TList<TDBField>)
   strict private
@@ -92,10 +92,15 @@ type
     property Field[const AName: String]: TDBField read GetField;
   end;
 
+  TDBPatternRow = TDBRow;
+
+  {TODO: РїРѕРґСѓРјР°С‚СЊ - СЃС‚СЂСѓРєС‚СѓСЂР° РЅСѓР¶РЅР° РґР»СЏ РІС‹С‚Р°СЃРєРёРІР°РЅРёСЏ СЃС‚СЂРѕРє РёР· sql Р·Р°РїСЂРѕСЃР°}
+  {TODO: РїРѕРґСѓРјР°С‚СЊ - СЂР°Р·РґРµР»РёС‚СЊ РїРѕР»СЏ TDBRow Рё TDBPatternRow Рё
+         TDBField Рё TDBPatternField}
   TDBRowList = class(TList<TDBRow>)
   strict private
-    // Содержит весь состав полей с типами из DDL таблицы
-    FDDLRowPattern: TDBRow;
+    // РЎРѕРґРµСЂР¶РёС‚ РІРµСЃСЊ СЃРѕСЃС‚Р°РІ РїРѕР»РµР№ СЃ С‚РёРїР°РјРё РёР· DDL С‚Р°Р±Р»РёС†С‹
+    FDDLRowPattern: TDBPatternRow;
 
     function GetRow(const AIndex: Integer): TDBRow;
   protected
@@ -154,7 +159,7 @@ begin
 //  begin
 //    Result.FieldValue := AFieldValue
 //  end
-//  else        aaa
+//  else
 //  begin
 //    if Result.FieldType = FIELD_TYPE_INTEGER then
 //      Result.FieldValue := '0'
@@ -602,7 +607,7 @@ begin
   if Assigned(FDDLRowPattern) then
     FreeAndNil(FDDLRowPattern);
 
-  FDDLRowPattern := TDBRow.Create(ADDLString);
+  FDDLRowPattern := TDBPatternRow.Create(ADDLString);
 end;
 
 procedure TDBRowList.Clear;

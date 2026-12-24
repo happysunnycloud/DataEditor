@@ -85,7 +85,7 @@ begin
   FDBField := AFDBField;
 
   Parent := AOwner;
-//↑↓ \/ \/ -
+
   FieldLayout := TLayout.Create(Self);
   FieldLayout.Parent := Self;
   FieldLayout.Height := 30;
@@ -127,6 +127,7 @@ begin
   FLabel.Height := 30;
   FLabel.Width := 2000;
   FLabel.Align := TAlignLayout.Left;
+
   ForeignKey := '';
   if FDBField.IsForeignKey then
     ForeignKey := Format(' is %s ref: %s (%s)',
