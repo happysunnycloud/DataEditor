@@ -1123,7 +1123,7 @@ begin
       begin
         ForeignKeyDBField := DBRow.Field[ForeignKey.FieldReference];
         FieldValue := ForeignKeyDBField.FieldValue;
-        if ForeignKeyDBField.FieldType = FIELD_TYPE_TEXT then
+        if ForeignKeyDBField.FieldType.ToLower = FIELD_TYPE_TEXT then
           FieldValue := QuotedStr(FieldValue);
 
         WhereSection := WhereSection +
