@@ -81,8 +81,8 @@ type
   // TDBFieldList -> TDBRow
   TDBRow = class(TList<TDBField>)
   strict private
-    function ContainsExcludingDDLString(
-      const ADDLString: String): Boolean;
+//    function ContainsExcludingDDLString(
+//      const ADDLString: String): Boolean;
     procedure ParseDDLString(const ADDLString: String);
 
     function GetField(const AName: String): TDBField;
@@ -201,10 +201,15 @@ class function TDBField.CreateDefDBField(
 
   procedure _ClearString(var AParsingString: String);
   const
-    ExcludingStr: array[0..4] of String = ('default', ',', '(', ')', '"');
+    ExcludingStr: array[0..3] of String = (DEFAULT_STR, '(', ')', '"');
   var
     i: Integer;
+    p: Integer;
   begin
+    p := Pos(DEFAULT_STR, AParsingString.ToLower);
+    AParsingString :=
+      Copy(AParsingString, p + DEFAULT_STR.Length, AParsingString.Length);
+
     i := Length(ExcludingStr);
     while i > 0 do
     begin
@@ -264,13 +269,13 @@ begin
         FieldName,
         FieldType);
 
-    Result.IsPrimaryKey := AFieldString.Contains(PRIMARY_KEY);
-    Result.IsAutoIncrement := AFieldString.Contains(AUTOINCREMENT_STR);
-    Result.IsNotNull := AFieldString.Contains(NOT_NULL_STR);
-    Result.IsUnique := AFieldString.Contains(UNIQUE_STR);
+    Result.IsPrimaryKey := String.LowerCase(AFieldString).Contains(PRIMARY_KEY);
+    Result.IsAutoIncrement := String.LowerCase(AFieldString).Contains(AUTOINCREMENT_STR);
+    Result.IsNotNull := String.LowerCase(AFieldString).Contains(NOT_NULL_STR);
+    Result.IsUnique := String.LowerCase(AFieldString).Contains(UNIQUE_STR);
 
-    if AFieldString.Contains(DEFAULT_STR) then
-      Result.Default := _ParseDefault(ParsingString);
+    if String.LowerCase(AFieldString).Contains(DEFAULT_STR) then
+      Result.Default := _ParseDefault(AFieldString);
   finally
     FreeAndNil(SplittedStrings);
   end;
@@ -278,24 +283,24 @@ end;
 
 { TDBRow }
 
-function TDBRow.ContainsExcludingDDLString(const ADDLString: String): Boolean;
-var
-  ExcludingString: String;
-  DDLString: String;
-begin
-  Result := false;
-
-  DDLString := String.LowerCase(ADDLString);
-  for ExcludingString in ExcludingDDLString do
-  begin
-    if DDLString.StartsWith(ExcludingString) then
-    begin
-      Result := true;
-
-      Break;
-    end;
-  end;
-end;
+//function TDBRow.ContainsExcludingDDLString(const ADDLString: String): Boolean;
+//var
+//  ExcludingString: String;
+//  DDLString: String;
+//begin
+//  Result := false;
+//
+//  DDLString := String.LowerCase(ADDLString);
+//  for ExcludingString in ExcludingDDLString do
+//  begin
+//    if DDLString.StartsWith(ExcludingString) then
+//    begin
+//      Result := true;
+//
+//      Break;
+//    end;
+//  end;
+//end;
 
 function SplitDDLString(const ADDLString: String): TArray<String>;
 
@@ -433,25 +438,25 @@ type
     end;
   end;
 
-  function _AddCommaIfAbsent(
-    const ADDLString: String;
-    const AOffset: Integer): String;
-  var
-    Position: Integer;
-  begin
-    Result := ADDLString;
-    Position := Pos(FOREIGN_KEY, String.LowerCase(Result), AOffset);
-
-    if Position > 0 then
-    begin
-      if ADDLString[Position - 1] <> ',' then
-        Result := Result.Insert(Position - 1, ',');
-
-      Result := _AddCommaIfAbsent(Result, Position + Length(FOREIGN_KEY));
-    end
-    else
-      Exit;
-  end;
+//  function _AddCommaIfAbsent(
+//    const ADDLString: String;
+//    const AOffset: Integer): String;
+//  var
+//    Position: Integer;
+//  begin
+//    Result := ADDLString;
+//    Position := Pos(FOREIGN_KEY, String.LowerCase(Result), AOffset);
+//
+//    if Position > 0 then
+//    begin
+//      if ADDLString[Position - 1] <> ',' then
+//        Result := Result.Insert(Position - 1, ',');
+//
+//      Result := _AddCommaIfAbsent(Result, Position + Length(FOREIGN_KEY));
+//    end
+//    else
+//      Exit;
+//  end;
 
   function _ClearSpace(const ADDLString: String): String;
   var
@@ -489,11 +494,11 @@ var
 begin
   DDLString := ADDLString;
   DDLString := _ClearSpace(DDLString);
-  DDLString := StringReplace(DDLString, #10, '', [rfReplaceAll, rfIgnoreCase]);
-  DDLString := StringReplace(DDLString, #13, '', [rfReplaceAll, rfIgnoreCase]);
-  DDLString := StringReplace(DDLString, #9, '', [rfReplaceAll, rfIgnoreCase]);
-  DDLString := StringReplace(DDLString, ', ', ',', [rfReplaceAll, rfIgnoreCase]);
-  DDLString := _AddCommaIfAbsent(DDLString, 1);
+//  DDLString := StringReplace(DDLString, #10, '', [rfReplaceAll, rfIgnoreCase]);
+//  DDLString := StringReplace(DDLString, #13, '', [rfReplaceAll, rfIgnoreCase]);
+//  DDLString := StringReplace(DDLString, #9, '', [rfReplaceAll, rfIgnoreCase]);
+//  DDLString := StringReplace(DDLString, ', ', ',', [rfReplaceAll, rfIgnoreCase]);
+//  DDLString := _AddCommaIfAbsent(DDLString, 1);
 
   SplittedArray := SplitDDLString(DDLString);
 
@@ -503,19 +508,22 @@ begin
   while i < Length(SplittedArray) do
   begin
     DDLString := SplittedArray[i];
-    ParsingString := String.LowerCase(DDLString);
+    ParsingString := DDLString;
+//    ParsingString := String.LowerCase(DDLString);
 
-    if ContainsExcludingDDLString(ParsingString) then
-    begin
-      Break;
-    end
-    else
-    if ParsingString.StartsWith(UNIQUE_STR) then
-    begin
-      _ParseUnique(ParsingString);
-
-      Break;
-    end;
+//    if ContainsExcludingDDLString(ParsingString) then
+//    begin
+//      b := true;
+//
+//      Break;
+//    end
+//    else
+//    if ParsingString.StartsWith(UNIQUE_STR) then
+//    begin
+//      _ParseUnique(ParsingString);
+//
+//      Break;
+//    end;
 
     TrimedString := Trim(ParsingString);
     if TrimedString.Length > 0 then

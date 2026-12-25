@@ -1,4 +1,4 @@
-unit CommonUnit;
+﻿unit CommonUnit;
 
 interface
 

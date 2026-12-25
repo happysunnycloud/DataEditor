@@ -1,4 +1,4 @@
-program DataEditor;
+﻿program DataEditor;
 
 uses
   System.StartUpCopy,

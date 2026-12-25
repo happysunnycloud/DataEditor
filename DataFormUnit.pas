@@ -61,7 +61,7 @@ type
     ClearWhereMemoImage: TImage;
     SetWhereSectionImage: TImage;
     UpdateTableSpeedButton: TSpeedButton;
-    UpdateTableImage: TImage;
+    UpdateTableSpeedButtonImage: TImage;
     procedure DataStringGridCellClick(const Column: TColumn;
       const Row: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -193,7 +193,7 @@ begin
   AcceptLayout.Visible := false;
 
   RefreshSpeedButton.Enabled := true;
-  UpdateTableSpeedButton.Enabled := true;
+//  UpdateTableSpeedButton.Enabled := true; // asd
   UpdateRowSpeedButton.Enabled := true;
   DuplicateSpeedButton.Enabled := true;
   AddSpeedButton.Enabled := true;
@@ -386,53 +386,6 @@ var
 begin
   WhereSection := Trim(WhereMemo.Text);
   RefreshContent(Caption, FWhereTableLink, WhereSection, FOrderBySection);
-end;
-
-procedure TDataForm.UpdateTableSpeedButtonClick(Sender: TObject);
-var
-  Col, Row: Integer;
-  CurrentHashString: String;
-  HashString: String;
-begin
-  DataStringGrid.EditorMode := false;
-
-  for Row := 0 to Pred(DataStringGrid.RowCount) do
-  begin
-    HashString := '';
-
-    for Col := 0 to Pred(DataStringGrid.ColumnCount) do
-    begin
-      if DataStringGrid.ColumnByIndex(Col) = FSaveCurrentRowCol then
-        Continue;
-
-      if DataStringGrid.ColumnByIndex(Col) = FCalcHashCol then
-        Continue;
-
-      if DataStringGrid.ColumnByIndex(Col) = FHashCol then
-      begin
-        CurrentHashString := DataStringGrid.Cells[Col, Row];
-
-        Continue;
-      end;
-
-      HashString := HashString + DataStringGrid.Cells[Col, Row];
-    end;
-
-    HashString := TCryptoUtils.GetStringHash(HashString);
-    DataStringGrid.Cells[FCalcHashCol.Index, Row] := HashString;
-
-    if CurrentHashString <> HashString then
-    begin
-      RefreshDBFieldsValues(DataStringGrid, Row);
-      FillDBFieldControls(Row);
-      UpdateCurrentRow;
-    end;
-  end;
-
-//  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
-
-  DataStringGrid.Row := FCurrentRowIndex;
-  FillDBFieldControls(FCurrentRowIndex);
 end;
 
 procedure TDataForm.OrderBySpeedButtonClick(Sender: TObject);
@@ -749,7 +702,7 @@ begin
           if ACollectValues then
             FieldValue := MemoText;
 
-          if DBField.FieldType = FIELD_TYPE_TEXT then
+          if DBField.FieldType.ToLower = FIELD_TYPE_TEXT then
             ValueString :=
               Format('%s,', [QuotedStr(FieldValue)])
           else
@@ -947,7 +900,7 @@ var
   Text: String;
 begin
   Text := AText;
-  if ADBField.FieldType = FIELD_TYPE_TEXT then
+  if ADBField.FieldType.ToLower = FIELD_TYPE_TEXT then
     Text := QuotedStr(Text);
 
   Result := Format('%s = %s%s', [ADBField.FieldName, Text, ASplitter]);
@@ -973,7 +926,7 @@ begin
     FAcceptedProc;
 
   RefreshSpeedButton.Enabled := true;
-  UpdateTableSpeedButton.Enabled := true;
+//  UpdateTableSpeedButton.Enabled := true; //asd
   UpdateRowSpeedButton.Enabled := true;
   DuplicateSpeedButton.Enabled := true;
   AddSpeedButton.Enabled := true;
@@ -983,7 +936,7 @@ end;
 procedure TDataForm.AddSpeedButtonClick(Sender: TObject);
 begin
   RefreshSpeedButton.Enabled := false;
-  UpdateTableSpeedButton.Enabled := false;
+//  UpdateTableSpeedButton.Enabled := false; //asd
   UpdateRowSpeedButton.Enabled := false;
   DuplicateSpeedButton.Enabled := false;
   AddSpeedButton.Enabled := false;
@@ -1070,6 +1023,53 @@ begin
   UpdateCurrentRow;
 
   RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
+
+  DataStringGrid.Row := FCurrentRowIndex;
+  FillDBFieldControls(FCurrentRowIndex);
+end;
+
+procedure TDataForm.UpdateTableSpeedButtonClick(Sender: TObject);
+var
+  Col, Row: Integer;
+  CurrentHashString: String;
+  HashString: String;
+begin
+  DataStringGrid.EditorMode := false;
+
+  for Row := 0 to Pred(DataStringGrid.RowCount) do
+  begin
+    HashString := '';
+
+    for Col := 0 to Pred(DataStringGrid.ColumnCount) do
+    begin
+      if DataStringGrid.ColumnByIndex(Col) = FSaveCurrentRowCol then
+        Continue;
+
+      if DataStringGrid.ColumnByIndex(Col) = FCalcHashCol then
+        Continue;
+
+      if DataStringGrid.ColumnByIndex(Col) = FHashCol then
+      begin
+        CurrentHashString := DataStringGrid.Cells[Col, Row];
+
+        Continue;
+      end;
+
+      HashString := HashString + DataStringGrid.Cells[Col, Row];
+    end;
+
+    HashString := TCryptoUtils.GetStringHash(HashString);
+    DataStringGrid.Cells[FCalcHashCol.Index, Row] := HashString;
+
+    if CurrentHashString <> HashString then
+    begin
+      RefreshDBFieldsValues(DataStringGrid, Row);
+      FillDBFieldControls(Row);
+      UpdateCurrentRow;
+    end;
+  end;
+
+//  RefreshContent(Caption, FWhereTableLink, FWhereSection, FOrderBySection);
 
   DataStringGrid.Row := FCurrentRowIndex;
   FillDBFieldControls(FCurrentRowIndex);
@@ -1173,7 +1173,7 @@ begin
       begin
         ForeignKeyDBField := DBRow.Field[ForeignKey.FieldName];
         FieldValue := ForeignKeyDBField.FieldValue;
-        if ForeignKeyDBField.FieldType = FIELD_TYPE_TEXT then
+        if ForeignKeyDBField.FieldType.ToLower = FIELD_TYPE_TEXT then
           FieldValue := QuotedStr(FieldValue);
 
         WhereSection := WhereSection +
